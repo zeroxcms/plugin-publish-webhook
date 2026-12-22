@@ -1,0 +1,22 @@
+{
+  "name": "cms-plugin-publish-webhook",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "selfhost:build": "node scripts/build-workerd.mjs",
+    "selfhost": "scripts/workerd.sh",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@lionrockjs/worker-cms-plugin": "0.4.0"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.4.11",
+    "@cloudflare/workers-types": "^5.20260729.1",
+    "typescript": "^7.0.2",
+    "wrangler": "^4.171.0"
+  }
+}

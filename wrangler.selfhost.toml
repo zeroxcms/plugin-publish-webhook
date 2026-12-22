@@ -1,0 +1,11 @@
+# Self-hosted config: run this plugin on the same server as a self-hosted CMS
+# on plain workerd (`npm run selfhost:build`, then `npm run selfhost`). See
+# README "Self-host next to the CMS". Never `wrangler deploy` this file.
+name = "cms-plugin-publish-webhook"
+main = "src/index.ts"
+compatibility_date = "2026-08-10"
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+
+[vars]
+# Comma-separated receiver URLs. Every publish event is POSTed to each one.
+WEBHOOK_URLS = "https://example.com/hooks/cms"

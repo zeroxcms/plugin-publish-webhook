@@ -1,0 +1,12 @@
+name = "cms-plugin-publish-webhook"
+main = "src/index.ts"
+compatibility_date = "2026-08-10"
+compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
+
+[vars]
+# Comma-separated receiver URLs. Every publish event is POSTed to each one.
+WEBHOOK_URLS = "https://example.com/hooks/cms"
+
+# Secrets — set via:
+#   wrangler secret put PLUGIN_SECRET    # this plugin's dedicated CMS secret
+#   wrangler secret put WEBHOOK_SECRET   # optional: enables x-cms-signature HMAC
