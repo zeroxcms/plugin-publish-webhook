@@ -11,7 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@lionrockjs/worker-cms-plugin": "file:vendor/lionrockjs-worker-cms-plugin-0.6.0.tgz"
+    "@lionrockjs/worker-cms-plugin": "file:vendor/lionrockjs-worker-cms-plugin-0.6.1.tgz"
   },
   "devDependencies": {
     "@cloudflare/vitest-plugin": "^1.4.11",
