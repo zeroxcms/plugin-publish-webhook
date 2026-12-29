@@ -4,7 +4,7 @@
 // thing stubbed is the receiver on the far side of the webhook.
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import plugin from '../src/index';
+import plugin from './signed-worker';
 
 interface Delivery {
   url: string;
@@ -29,8 +29,21 @@ function captureDeliveries(respond: (url: string) => Response = () => new Respon
   return deliveries;
 }
 
-function publishRequest(route: string, payload: unknown, secret: string | null = env.PLUGIN_SECRET): Request {
-  const headers: Record<string, string> = { 'content-type': 'application/json' };
+let nextRev = 0;
+
+function publishRequest(
+  route: string,
+  payload: unknown,
+  secret: string | null = env.PLUGIN_SECRET,
+  opts: { revision?: string; op?: string } = {},
+): Request {
+  const rev = opts.revision ?? String(++nextRev);
+  const op = opts.op ?? `op-${rev}-${crypto.randomUUID()}`;
+  const headers: Record<string, string> = {
+    'content-type': 'application/json',
+    'x-cms-page-revision': rev,
+    'x-cms-operation-id': op,
+  };
   if (secret !== null) headers['x-plugin-secret'] = secret;
   return new Request(`https://plugin.test/__plugin/publish/${route}`, {
     method: 'POST',
@@ -183,5 +196,35 @@ describe('publish-webhook authentication', () => {
 
     expect(response.status).toBe(403);
     expect(deliveries).toEqual([]);
+  });
+
+  it('enforces the Conformance P05 page revision sequence', async () => {
+    const deliveries = captureDeliveries();
+    const uuid = crypto.randomUUID();
+    const snap = { ...SNAPSHOT, page: { ...SNAPSHOT.page, uuid } };
+
+    const r1 = await plugin.fetch(publishRequest('page', snap, env.PLUGIN_SECRET, { revision: '7', op: 'p7' }), env);
+    expect(r1.status).toBe(200);
+    expect(deliveries).toHaveLength(1);
+
+    const r2 = await plugin.fetch(publishRequest('remove', { uuid }, env.PLUGIN_SECRET, { revision: '8', op: 'r8' }), env);
+    expect(r2.status).toBe(200);
+    expect(deliveries).toHaveLength(2);
+
+    const r3 = await plugin.fetch(publishRequest('page', snap, env.PLUGIN_SECRET, { revision: '7', op: 'p7' }), env);
+    expect(r3.status).toBe(409);
+    await expect(r3.json()).resolves.toEqual({ error: 'stale_revision', latest: 8 });
+
+    const r4 = await plugin.fetch(publishRequest('remove', { uuid }, env.PLUGIN_SECRET, { revision: '8', op: 'r8' }), env);
+    expect(r4.status).toBe(204);
+    expect(deliveries).toHaveLength(2);
+
+    const r5 = await plugin.fetch(publishRequest('page', snap, env.PLUGIN_SECRET, { revision: '8', op: 'p8' }), env);
+    expect(r5.status).toBe(409);
+    await expect(r5.json()).resolves.toEqual({ error: 'revision_conflict', latest: 8 });
+
+    const r6 = await plugin.fetch(publishRequest('page', snap, env.PLUGIN_SECRET, { revision: '9', op: 'p9' }), env);
+    expect(r6.status).toBe(200);
+    expect(deliveries).toHaveLength(3);
   });
 });

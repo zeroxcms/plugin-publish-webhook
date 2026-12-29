@@ -19,9 +19,12 @@
 // ============================================================
 
 import { requirePluginSecret } from '@lionrockjs/worker-cms-plugin';
+import { guardPageRevision } from './revisions';
 
 interface PluginEnv {
   /** This plugin's dedicated secret, configured in the CMS plugin record. */
+  CMS_REPLAY?: DurableObjectNamespace;
+  PUBLISH_REVISIONS?: DurableObjectNamespace;
   PLUGIN_SECRET?: string;
   /** Comma-separated list of receiver URLs (set in wrangler.toml [vars]). */
   WEBHOOK_URLS?: string;
@@ -33,8 +36,12 @@ const MANIFEST = {
   id: 'publish-webhook',
   name: 'Webhook Publisher',
   version: '1.0.0',
+  protocolVersion: 1,
+  protocolDraft: 1,
   trustLevel: 'server-only',
   publishTarget: true,
+  pageRevisions: true,
+  staleRevisionErrors: true,
 };
 
 async function sign(secret: string, message: string): Promise<string> {
@@ -103,14 +110,42 @@ export default {
     if (request.method !== 'POST') return new Response('method not allowed', { status: 405 });
 
     // Publish endpoints are CMS-only: require this plugin's dedicated secret.
-    const forbidden = requirePluginSecret(request, env.PLUGIN_SECRET);
+    const forbidden = await requirePluginSecret(request, env.PLUGIN_SECRET, env);
     if (forbidden) return forbidden;
 
+    const tenant = (request.headers.get('x-cms-tenant') ?? '').trim();
+
     if (path === '/__plugin/publish/page') {
-      return deliver(env, 'page.published', await request.json());
+      const rawBody = await request.text();
+      const snapshot = JSON.parse(rawBody) as { page?: { uuid?: string } };
+      const decision = await guardPageRevision({
+        request,
+        rawBody,
+        route: 'page',
+        uuid: snapshot.page?.uuid ?? '',
+        tenant,
+        store: env.PUBLISH_REVISIONS,
+      });
+      if (decision.kind === 'response') return decision.response;
+      const response = await deliver(env, 'page.published', snapshot);
+      if (response.ok) await decision.commit();
+      return response;
     }
     if (path === '/__plugin/publish/remove') {
-      return deliver(env, 'page.removed', await request.json());
+      const rawBody = await request.text();
+      const payload = JSON.parse(rawBody) as { uuid?: string };
+      const decision = await guardPageRevision({
+        request,
+        rawBody,
+        route: 'remove',
+        uuid: payload.uuid ?? '',
+        tenant,
+        store: env.PUBLISH_REVISIONS,
+      });
+      if (decision.kind === 'response') return decision.response;
+      const response = await deliver(env, 'page.removed', payload);
+      if (response.ok) await decision.commit();
+      return response;
     }
     if (path === '/__plugin/publish/tags') {
       return deliver(env, 'tags.updated', await request.json());
@@ -122,3 +157,6 @@ export default {
     return new Response('not found', { status: 404 });
   },
 };
+
+export { CmsReplay } from '@lionrockjs/worker-cms-plugin';
+export { PublishRevisions } from './revisions';

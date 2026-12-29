@@ -9,3 +9,15 @@ compatibility_flags = ["nodejs_compat", "global_fetch_strictly_public"]
 [vars]
 # Comma-separated receiver URLs. Every publish event is POSTed to each one.
 WEBHOOK_URLS = "https://example.com/hooks/cms"
+
+[[durable_objects.bindings]]
+name = "CMS_REPLAY"
+class_name = "CmsReplay"
+
+[[durable_objects.bindings]]
+name = "PUBLISH_REVISIONS"
+class_name = "PublishRevisions"
+
+[[migrations]]
+tag = "cms-replay-v1"
+new_sqlite_classes = ["CmsReplay", "PublishRevisions"]
